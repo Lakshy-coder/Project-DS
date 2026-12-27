@@ -1,0 +1,7 @@
+import 'dotenv/config';
+import { z } from 'zod';
+const schema = z.object({ NODE_ENV:z.enum(['development','test','production']).default('development'), PORT:z.coerce.number().default(4000), WEB_ORIGIN:z.string().default('http://localhost:5173'), DATABASE_URL:z.string().default('postgresql://postgres:postgres@localhost:5432/dellivery?schema=public'), REDIS_URL:z.string().default('redis://localhost:6379'), TMS_BASE_URL:z.string().url().default('https://d2fx6o52qv8n2b.cloudfront.net'), TMS_API_KEY:z.string().optional(), ENABLE_TMS_WRITES:z.enum(['true','false']).default('false'), ENABLE_EVAL_API:z.string().default('false'), AI_PROVIDER:z.string().default('mock'), AI_API_KEY:z.string().optional(), AI_BASE_URL:z.string().optional(), AI_MODEL:z.string().optional(), AI_INPUT_USD_PER_1M_TOKENS:z.coerce.number().optional(), AI_OUTPUT_USD_PER_1M_TOKENS:z.coerce.number().optional(), USD_TO_INR:z.coerce.number().default(83), APP_ENCRYPTION_KEY:z.string().optional(), OPS_USER:z.string().default('ops@dellivery.local'), OPS_PASSWORD:z.string().default('change-me-before-deploy'), POLL_INTERVAL_SECONDS:z.coerce.number().default(300), REMINDER_DELAY_MINUTES:z.coerce.number().default(60) });
+export const env = schema.parse(process.env);
+if (env.NODE_ENV === 'production' && (!env.APP_ENCRYPTION_KEY || env.APP_ENCRYPTION_KEY.length < 32 || env.OPS_PASSWORD === 'change-me-before-deploy')) {
+	throw new Error('Production requires APP_ENCRYPTION_KEY (32+ chars) and a non-default OPS_PASSWORD');
+}

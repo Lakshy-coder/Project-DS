@@ -1,0 +1,37 @@
+{
+  "name": "dellivery-ndr-resolution",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --workspace @dellivery/api run dev",
+    "dev:web": "npm --workspace @dellivery/web run dev",
+    "build": "npm run build --workspace @dellivery/api && npm run build --workspace @dellivery/web",
+    "typecheck": "npm run typecheck --workspace @dellivery/api && npm run typecheck --workspace @dellivery/web",
+    "test": "npm run test --workspace @dellivery/api",
+    "eval": "tsx apps/api/src/eval.ts",
+    "tms:readonly": "tsx apps/api/src/tms-readonly-smoke.ts",
+    "redis:tms-smoke": "tsx apps/api/src/redis-tms-smoke.ts",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "start": "npm --workspace @dellivery/api run start"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "concurrently": "^9.1.2",
+    "prisma": "^6.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.6"
+    }
+  }
+}

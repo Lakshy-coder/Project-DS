@@ -1,0 +1,12 @@
+import {z} from 'zod';
+import {env} from './config.js';
+import {prisma} from './db.js';
+import type {Lang,Reason} from './agent.js';
+
+const outputSchema=z.object({text:z.string().min(1).max(500)});
+const forbidden=/discount|cashback|refund|free delivery|guarantee|guaranteed|promise.*deliver|100%/i;
+export async function safeReply(input:{language:Lang;reason:Reason;state:string;intent:string;approvedReply:string;conversationId?:string}){
+ if(env.AI_PROVIDER==='mock'||!env.AI_API_KEY||!env.AI_BASE_URL||!env.AI_MODEL)return input.approvedReply;
+ const request={model:env.AI_MODEL,temperature:0.2,max_tokens:160,response_format:{type:'json_schema',json_schema:{name:'customer_reply',strict:true,schema:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false}}},messages:[{role:'system',content:'Write one concise, warm customer-facing delivery-support reply. Follow the requested language. Do not offer refunds, discounts, incentives, free services, promises or delivery guarantees. No personal information is present. Return JSON only.'},{role:'user',content:JSON.stringify({language:input.language,ndr_reason:input.reason,conversation_state:input.state,intent:input.intent,approved_reply_meaning:input.approvedReply})}]};
+ try{const response=await fetch(new URL('/chat/completions',env.AI_BASE_URL),{method:'POST',headers:{Authorization:`Bearer ${env.AI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.timeout(8000)});if(!response.ok)return input.approvedReply;const payload=await response.json() as {choices?:{message?:{content?:string}}[];usage?:{prompt_tokens?:number;completion_tokens?:number};model?:string};const content=payload.choices?.[0]?.message?.content;if(!content)return input.approvedReply;const parsed=outputSchema.safeParse(JSON.parse(content));if(!parsed.success||forbidden.test(parsed.data?.text??''))return input.approvedReply;const inputTokens=payload.usage?.prompt_tokens??0;const outputTokens=payload.usage?.completion_tokens??0;const usd=((inputTokens*(env.AI_INPUT_USD_PER_1M_TOKENS??0))+(outputTokens*(env.AI_OUTPUT_USD_PER_1M_TOKENS??0)))/1_000_000;const cost=usd*env.USD_TO_INR;if(input.conversationId&&inputTokens+outputTokens>0)await prisma.llmUsageLog.create({data:{conversationId:input.conversationId,provider:env.AI_PROVIDER,model:payload.model??env.AI_MODEL!,inputTokens,outputTokens,estimatedCostInr:cost}});return parsed.data.text;}catch{return input.approvedReply;}
+}

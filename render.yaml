@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: dellivery-ndr-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dellivery-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: dellivery-redis
+          type: redis
+          property: connectionString
+      - key: WEB_ORIGIN
+        sync: false
+      - key: TMS_API_KEY
+        sync: false
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: OPS_PASSWORD
+        sync: false
+  - type: redis
+    name: dellivery-redis
+    plan: starter
+    maxmemoryPolicy: noeviction
+databases:
+  - name: dellivery-postgres
+    plan: basic-256mb
+    databaseName: dellivery
+    user: dellivery

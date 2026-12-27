@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String               @id @default(cuid())
+  email       String               @unique
+  role        String               @default("operator")
+  passwordHash String?
+  createdAt   DateTime             @default(now())
+  assignments OperatorAssignment[]
+}
+
+model Brand {
+  id        String        @id @default(cuid())
+  name      String        @unique
+  createdAt DateTime      @default(now())
+  configs   BrandConfig[]
+  shipments Shipment[]
+}
+
+model BrandConfig {
+  id                String   @id @default(cuid())
+  brandId           String   @unique
+  brand             Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  tone              String   @default("helpful")
+  allowedActions    Json     @default("[\"reattempt\",\"address_update\",\"prepaid\",\"rto\"]")
+  languages         Json     @default("[\"en\",\"hi\",\"hinglish\",\"ta\"]")
+  reminderMinutes   Int      @default(60)
+  escalationMinutes Int      @default(120)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Shipment {
+  id            String         @id @default(cuid())
+  awb           String         @unique
+  brandId       String?
+  brand         Brand?         @relation(fields: [brandId], references: [id])
+  customerRef   String?
+  customerHash  String?
+  reasonCode    String
+  paymentMode   String?
+  status        String         @default("ndr")
+  language      String         @default("en")
+  city          String?
+  amount        Decimal?
+  sensitiveData Bytes?
+  keyCiphertext Bytes?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  events        NdrEvent[]
+  conversations Conversation[]
+
+  @@index([reasonCode, status, createdAt])
+  @@index([brandId, createdAt])
+}
+
+model NdrEvent {
+  id         String   @id @default(cuid())
+  externalId String   @unique
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  reasonCode String
+  payload    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([shipmentId, createdAt])
+}
+
+model Conversation {
+  id                 String               @id @default(cuid())
+  shipmentId         String
+  shipment           Shipment             @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  activeShipmentId   String?              @unique
+  status             String               @default("active")
+  language           String               @default("en")
+  state              String               @default("welcome")
+  stateData          Json?
+  tmsKeyCiphertext   Bytes?
+  optOut             Boolean              @default(false)
+  humanOwned         Boolean              @default(false)
+  reminderSent       Boolean              @default(false)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  messages           Message[]
+  outcome            Outcome?
+  timeline           TimelineEvent[]
+  reminderJobs       ReminderJob[]
+  assignedOperator   OperatorAssignment?
+
+  @@index([status, updatedAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  text           String
+  textCiphertext Bytes?
+  channel        String       @default("web")
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Outcome {
+  id             String       @id @default(cuid())
+  conversationId String       @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  action         String
+  status         String       @default("pending")
+  payload        Json?
+  confirmedAt    DateTime?
+  executedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model TimelineEvent {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  type           String
+  detail         Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model WritebackOperation {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  conversationId String?
+  awb            String
+  operation      String
+  payload        Json
+  status         String   @default("pending")
+  attemptCount   Int      @default(0)
+  lastError      String?
+  response       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([awb, operation, status])
+}
+
+model OptOutRecord {
+  id          String   @id @default(cuid())
+  customerHash String  @unique
+  source      String
+  createdAt   DateTime @default(now())
+}
+
+model ReminderJob {
+  id             String       @id @default(cuid())
+  conversationId String       @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  runAt          DateTime
+  status         String       @default("pending")
+  bullJobId      String?
+  createdAt      DateTime     @default(now())
+
+  @@index([status, runAt])
+}
+
+model OperatorAssignment {
+  id             String       @id @default(cuid())
+  conversationId String       @unique
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id])
+  status         String       @default("assigned")
+  createdAt      DateTime     @default(now())
+}
+
+model LlmUsageLog {
+  id               String   @id @default(cuid())
+  conversationId   String?
+  model            String
+  provider         String
+  inputTokens      Int
+  outputTokens     Int
+  estimatedCostInr Decimal
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+}
